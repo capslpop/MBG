@@ -50,7 +50,7 @@ TEST_CASE("Simple Triangle") {
 
 
 	// ----------------- Render Pass -----------------------------
-	RenderPass render_pass_main("Shaders/simple_triangle.glsl");
+	RenderPass render_pass_main("/Users/eerod/Compsci/MBG/out/build/Siggraph/MBG/Shaders/simple_triangle.glsl");
 
 
 
@@ -126,7 +126,7 @@ TEST_CASE("A nice image") {
 
 
 	// ----------------- Render Pass -----------------------------
-	RenderPass render_pass_main("Shaders/simple_image.glsl");
+	RenderPass render_pass_main("/Users/eerod/Compsci/MBG/out/build/Siggraph/MBG/Shaders/simple_image.glsl");
 
 
 
@@ -263,7 +263,7 @@ TEST_CASE("A simple fluid simulation") {
 		.count = (uint)particle_data.size(),
 	});
 
-	RenderPass render_pass_main("Shaders/simple_fluid.glsl");
+	RenderPass render_pass_main("/Users/eerod/Compsci/MBG/out/build/Siggraph/MBG/Shaders/simple_fluid.glsl");
 
 	Descriptor descriptors[] = {
 		{DESCRIPTOR_TYPE::VERTEX_BUFFER_IN, (void*)&vertex_buffer, nullptr}
@@ -392,5 +392,39 @@ TEST_CASE("A simple fluid simulation") {
 		}
 
 		graph.run();
+	}
+}
+
+TEST_CASE("Boids") {
+	//Simulation Constants 
+
+	const uint nboids = 200;
+	const float separation_min_dist = 1e-5;
+	float cohesion_fact;
+	float separation_fact;
+	float alignment_fact;
+
+	struct Boid {
+		vec2 position;
+		vec2 velocity;
+	};
+	std::array<Boid, nboids> boid_data;
+	float max_vel = 0.5;
+	for (auto& b : boid_data) {
+		b.position.x = randf() * 2.0 - 1.0;
+		b.position.y = randf() * 2.0 - 1.0;
+		b.velocity.x = (randf() * 2.0 - 1.0) * max_vel;
+		b.velocity.y = (randf() * 2.0 - 1.0) * max_vel;
+	}
+
+	Window window(800, 600, "Boids Simulation");
+
+	Attributes vertex_attributes[] = {
+		{ATTRIBUTE::FLOAT, 2},	// position
+		{ATTRIBUTE::FLOAT, 2},	// velocity 
+	};
+
+	while(!window.isClosed()) {
+		// do something
 	}
 }
