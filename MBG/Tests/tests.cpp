@@ -400,14 +400,18 @@ TEST_CASE("Boids") {
 
 	const uint nboids = 200;
 	const float separation_min_dist = 1e-5;
-	float cohesion_fact;
-	float separation_fact;
-	float alignment_fact;
+	const float neighborhood_max_dist = 0.5f;
+	float cohesion_fact = 0.5;
+	float separation_fact = 0;
+	float alignment_fact = 0.5;
+	float dt = 0.01;
+	float max_speed = 2.0;
 
 	struct Boid {
 		vec2 position;
 		vec2 velocity;
 	};
+
 	std::array<Boid, nboids> boid_data;
 	float max_vel = 0.5;
 	for (auto& b : boid_data) {
@@ -424,7 +428,98 @@ TEST_CASE("Boids") {
 		{ATTRIBUTE::FLOAT, 2},	// velocity 
 	};
 
+	VertexBuffer vertex_buffer({ //setup vertex buffer 
+		.attributes = vertex_attributes,
+		.attributes_count = sizeof(vertex_attributes) / sizeof(Attributes),
+		.data = boid_data.data(),
+		.count = (uint)boid_data.size(),
+	});
+
+	RenderPass render_pass_main("/Users/eerod/Compsci/MBG/out/build/Siggraph/MBG/Shaders/simple_fluid.glsl");
+
+	Descriptor descriptors[] = {
+		{DESCRIPTOR_TYPE::VERTEX_BUFFER_IN, (void*)&vertex_buffer, nullptr}
+	};
+
+	DescriptorSetBuffer descriptor_set({
+		.descriptors = descriptors,
+		.count = sizeof(descriptors) / sizeof(Descriptor),
+	});
+
+	FrameGraph graph(window);
+
+	graph.addNode(NodeVertexCopy{
+		.vertex_buffer = &vertex_buffer,
+		.size = nboids,
+		.data  = &boid_data,
+	});
+
+	graph.addNode({
+		.color = vec4(0.0, 0.0, 0.0, 1.0),
+	});
+
+	glEnable(GL_PROGRAM_POINT_SIZE); //want to abstract
+	graph.addNode({
+		.render_pass = &render_pass_main,
+		.render_states = {
+			.render_type = RENDER_TYPE::POINTS,
+		},
+		.descriptor_set = &descriptor_set,
+		});
+
+	graph.addNodeDisplay(); 
+	graph.build();
+
 	while(!window.isClosed()) {
-		// do something
+		//get all accumulated neighbor values
+		std::vector<vec2>sum_pos (nboids, vec2(0));
+		std::vector<vec2>sum_vel (nboids, vec2(0));
+		std::vector<vec2>sum_repulse (nboids, vec2(0));
+		std::vector<uint>n_neighbors (nboids, 0);
+
+		for(int i = 0; i < nboids; i++) {
+			for(int j = 0; j < nboids; j++) {
+				if(i == j) continue;
+				vec2 diff_pos = boid_data[j].position - boid_data[i].position;
+				float dist = length(diff_pos);
+				if(dist < neighborhood_max_dist) {
+					Boid neighbor = boid_data[j];
+					sum_pos[i] += neighbor.position;
+					sum_vel[i] += neighbor.velocity;
+					n_neighbors[i] += 1;
+					const float ths_dist = std::max(separation_min_dist, dist);
+					sum_repulse[i] -= diff_pos / (ths_dist * ths_dist); // reciprocal distance between boids
+				}
+			}
+		}
+		//update forces
+		int i = 0;
+		for(auto &boid : boid_data){
+			// if(i == 0) {
+			// 	std::cout << "Before force: " << boid.velocity.x << ", " << boid.velocity.y << std::endl;
+			// }
+			vec2 net_force(0.0f, 0.0f);
+			if(n_neighbors[i] > 0) {
+				const float n = static_cast<float>(n_neighbors[i]);
+				vec2 mean_pos = sum_pos[i] / n;
+				vec2 mean_vel = sum_vel[i] / n;
+				net_force += cohesion_fact*(mean_pos - boid.position);
+				net_force += alignment_fact*(mean_vel - boid.velocity);
+			}
+			net_force += separation_fact * sum_repulse[i];
+			
+			if(length(boid.velocity) > max_speed){ //clamp max speed for stability
+				boid.velocity = normalize(boid.velocity)*max_speed;
+			}
+			vec2 npos = (boid.position + boid.velocity * dt) +  vec2(1.0, 1.0);
+			vec2 m_npos = vec2(fmod(npos.x, 2.0), fmod(npos.y, 2.0)) - vec2(1.0, 1.0);
+			boid.position = m_npos;
+			boid.velocity += net_force * dt;
+			// if(i == 0) {
+			// 	std::cout << "After force: " << boid.velocity.x << ", " << boid.velocity.y << std::endl;
+			// }
+			i++;
+		}
+		graph.run();
 	}
 }
